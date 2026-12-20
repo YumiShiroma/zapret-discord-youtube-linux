@@ -1,5 +1,9 @@
 <div align="center">
 
+> **Linux-порт:** этот форк добавляет нативную поддержку Linux (`nfqws2` из zapret2 + nftables/iptables +
+> systemd, те же `.bat`-стратегии Flowseal). Инструкция: [README-LINUX.md](./README-LINUX.md).
+> Windows-файлы и оригинальная инструкция ниже сохранены без изменений.
+
 # <img src="https://cdn-icons-png.flaticon.com/128/5968/5968756.png" height=28 /> <a href="https://github.com/Flowseal/">Flowseal</a><a href="https://github.com/Flowseal/zapret-discord-youtube">/zapret-discord-youtube</a> <img src="https://cdn-icons-png.flaticon.com/128/1384/1384060.png" height=28 />
 
 **NEW**: Ускорение Telegram Desktop - https://github.com/Flowseal/tg-ws-proxy  
