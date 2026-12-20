@@ -54,20 +54,28 @@ prepare_runtime() {
     return 0
 }
 
+pid_alive() {
+    local pid="$1"
+    [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] || return 1
+    # /proc виден и для чужих процессов (nfqws2 по умолчанию сбрасывает UID)
+    [[ -d "/proc/$pid" ]] && return 0
+    kill -0 "$pid" 2>/dev/null
+}
+
 stop_nfqws2() {
     local pid=""
     if [[ -f "$PIDFILE" ]]; then
         pid="$(cat "$PIDFILE" 2>/dev/null || true)"
     fi
 
-    if [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+    if pid_alive "$pid"; then
         as_root kill "$pid" 2>/dev/null || true
         local i
         for i in 1 2 3 4 5 6 7 8 9 10; do
-            kill -0 "$pid" 2>/dev/null || break
+            pid_alive "$pid" || break
             sleep 0.2
         done
-        if kill -0 "$pid" 2>/dev/null; then
+        if pid_alive "$pid"; then
             as_root kill -9 "$pid" 2>/dev/null || true
         fi
     fi
@@ -75,7 +83,7 @@ stop_nfqws2() {
     # Добиваем процесс именно из нашего runtime-каталога (если pidfile потерян)
     if have_cmd pgrep; then
         local p
-        for p in $(pgrep -f "${RUNTIME_DIR}/bin/nfqws2" 2>/dev/null || true); do
+        for p in $(pgrep -f '/tmp/zapret-discord-youtube-[0-9]*/bin/nfqws2' 2>/dev/null || true); do
             as_root kill "$p" 2>/dev/null || true
         done
     fi
@@ -87,7 +95,7 @@ engine_running() {
     [[ -f "$PIDFILE" ]] || return 1
     local pid
     pid="$(cat "$PIDFILE" 2>/dev/null || true)"
-    [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null
+    pid_alive "$pid"
 }
 
 stop_engine() {
