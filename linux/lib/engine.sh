@@ -155,7 +155,13 @@ engine_start() {
     )
 
     log "Запуск стратегии: $normalized (интерфейс: $iface, файрвол: $FIREWALL_BACKEND_RESOLVED)"
-    if is_root; then
+    if [[ -n "${ZAPRET_ENGINE_LOG:-}" ]]; then
+        if is_root; then
+            "${full_args[@]}" >>"$ZAPRET_ENGINE_LOG" 2>&1 &
+        else
+            sudo "${full_args[@]}" >>"$ZAPRET_ENGINE_LOG" 2>&1 &
+        fi
+    elif is_root; then
         "${full_args[@]}" &
     else
         sudo "${full_args[@]}" &
@@ -165,7 +171,13 @@ engine_start() {
 
     # Даём nfqws2 время создать NFQUEUE-сокет / завершиться с ошибкой
     sleep 0.7
-    if ! kill -0 "$ENGINE_PID" 2>/dev/null && ! engine_running; then
+    if ! pid_alive "$ENGINE_PID" && [[ -n "${ZAPRET_ENGINE_LOG:-}" ]] && ! engine_running; then
+        err "nfqws2 завершился сразу после запуска. Проверьте параметры/логи."
+        tail -n 20 "$ZAPRET_ENGINE_LOG" >&2 2>/dev/null || true
+        wait "$ENGINE_PID" 2>/dev/null || true
+        return 1
+    fi
+    if ! pid_alive "$ENGINE_PID" && [[ -z "${ZAPRET_ENGINE_LOG:-}" ]]; then
         err "nfqws2 завершился сразу после запуска. Проверьте параметры/логи."
         wait "$ENGINE_PID" 2>/dev/null || true
         return 1
@@ -428,14 +440,31 @@ test_strategies() {
     as_root true || { err "Для тестов нужны права root"; return 1; }
 
     local best_name="" best_pass=-1 best_total=0
-    local s output pass total line
+    local s output pass total line log_file
+    info "Рабочие файлы (nfqws2, lists, lua) копируются в $RUNTIME_DIR:"
+    info "nfqws2 сбрасывает привилегии и не может читать домашний каталог с правами 700."
+    info "Копия создаётся заново перед каждой стратегией, поэтому списки в ней всегда актуальны."
     for s in "${targets[@]}"; do
         echo
         info "========================================"
         info "Проверка стратегии: ${s}"
+
+        log_file=""
+        if [[ "${ZAPRET_TEST_VERBOSE:-0}" == "1" ]]; then
+            unset ZAPRET_ENGINE_LOG
+        else
+            log_file="$(mktemp /tmp/zapret-test-nfqws2.XXXXXX)"
+            ZAPRET_ENGINE_LOG="$log_file"
+        fi
+
         if ! engine_start "$s" "any" "auto"; then
             warn "Не удалось запустить ${s}"
+            if [[ -n "$log_file" ]]; then
+                tail -n 20 "$log_file" || true
+            fi
             stop_engine
+            [[ -n "$log_file" ]] && rm -f "$log_file"
+            unset ZAPRET_ENGINE_LOG
             continue
         fi
         sleep 1.5
@@ -447,6 +476,8 @@ test_strategies() {
         cat "$tmp_out"
         rm -f "$tmp_out"
 
+        [[ -n "$log_file" ]] && rm -f "$log_file"
+        unset ZAPRET_ENGINE_LOG
         stop_engine
         info "Результат ${s}: ${pass}/${total}"
         if (( pass > best_pass )); then

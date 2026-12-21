@@ -152,6 +152,19 @@ journalctl -u zapret-discord-youtube -n 100 --no-pager
 
 Unit-файл: `/etc/systemd/system/zapret-discord-youtube.service`.
 
+### Где хранятся файлы
+
+- Стратегии, Lua, blob-файлы и списки лежат в репозитории (`*.bat`, `lua/`, `bin/`, `lists/`).
+- `Update IPSet List` обновляет `lists/ipset-all.txt` в репозитории. Если служба уже запущена,
+  перезапустите её (`./service.sh service restart`), потому что `nfqws2` читает списки при старте.
+- `Update Hosts File` изменяет системный `/etc/hosts` (управляемый блок ниже метки
+  `# >>> zapret-discord-youtube >>>`, резервная копия `/etc/hosts.zapret.bak`). Перезапуск zapret не нужен.
+- Перед каждым запуском/тестом `nfqws2`, `bin/*.bin`, `lua/` и `lists/` копируются в
+  `/tmp/zapret-discord-youtube-<uid>/`. Это **не отдельное хранилище**, а runtime-копия:
+  `nfqws2` сбрасывает привилегии и не может читать домашний каталог с правами `700`.
+  Копия всегда создаётся заново из файлов репозитория, в логах `nfqws2` видны именно пути `/tmp/...`.
+  Логи `nfqws2` при `./service.sh test` по умолчанию скрыты; показать их: `ZAPRET_TEST_VERBOSE=1 ./service.sh test ...`.
+
 ## Обновление
 
 - Зависимый бинарник: `./service.sh download-deps -z v1.0.9` (или `-z latest`).

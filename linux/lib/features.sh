@@ -426,7 +426,12 @@ update_ipset_list() {
     mv "$tmp" "$list"
     chmod 644 "$list" 2>/dev/null || true
     fix_owner "$list"
-    ok "Список IPSet обновлён: $(wc -l < "$list") строк"
+    ok "Список IPSet обновлён: ${list} ($(wc -l < "$list") строк)"
+    if have_cmd systemctl && systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+        warn "Служба ${SERVICE_NAME} уже загрузила старый список — перезапустите её: ./service.sh service restart"
+    elif [[ -f "$PIDFILE" ]]; then
+        warn "Запущенный nfqws2 использует старую копию — перезапустите: ./service.sh service restart или ./service.sh kill"
+    fi
 }
 
 # -----------------------------------------------------------------------------
@@ -672,6 +677,7 @@ hosts_update() {
     as_root chmod 644 /etc/hosts
     rm -f "$tmp" "$merged"
     ok "Файл /etc/hosts обновлён (резервная копия: /etc/hosts.zapret.bak)"
+    info "Изменения в /etc/hosts применяются сразу, перезапуск zapret не нужен."
 }
 
 hosts_status() {
