@@ -945,29 +945,77 @@ parse_targets() {
 run_targets_check() {
     TEST_PASS=0
     TEST_TOTAL=0
-    local key value total=0 pass=0
+    local -a keys=() values=()
+    local key value
     while IFS=$'\t' read -r key value; do
         [[ -z "$key" ]] && continue
-        total=$((total + 1))
-        if [[ "$value" == PING:* ]]; then
-            local host="${value#PING:}"
-            if have_cmd ping && ping -c 1 -W 2 "$host" >/dev/null 2>&1; then
-                pass=$((pass + 1))
-                printf '  %s[PASS]%s %-22s %s\n' "$GREEN" "$NC" "$key" "$value"
-            else
-                printf '  %s[FAIL]%s %-22s %s\n' "$RED" "$NC" "$key" "$value"
-            fi
-        else
-            local code
-            code="$(curl -sS -o /dev/null --connect-timeout 3 --max-time 6 -w '%{http_code}' "$value" 2>/dev/null || echo 000)"
-            if [[ "$code" =~ ^[23][0-9][0-9]$ ]]; then
-                pass=$((pass + 1))
-                printf '  %s[PASS]%s %-22s %s (HTTP %s)\n' "$GREEN" "$NC" "$key" "$value" "$code"
-            else
-                printf '  %s[FAIL]%s %-22s %s (HTTP %s)\n' "$RED" "$NC" "$key" "$value" "$code"
-            fi
-        fi
+        keys+=("$key")
+        values+=("$value")
     done < <(parse_targets)
+
+    local width="${TEST_TERM_WIDTH:-${COLUMNS:-80}}"
+    [[ "$width" =~ ^[0-9]+$ ]] || width=80
+    (( width < 40 )) && width=40
+
+    local max_key=0
+    local k
+    for k in "${keys[@]}"; do
+        (( ${#k} > max_key )) && max_key=${#k}
+    done
+    local key_width="$max_key"
+    (( key_width > 24 )) && key_width=24
+    # В узком терминале убираем выравнивание колонок, чтобы строки не переносились
+    (( width < 78 )) && key_width=0
+
+    local total=${#keys[@]}
+    local pass=0 i display code color tag
+    local reserve_key=$key_width
+    (( reserve_key == 0 )) && reserve_key=$max_key
+    (( reserve_key > 24 )) && reserve_key=24
+    local avail=$((width - 2 - 6 - 1 - 11 - reserve_key - 1))
+    (( avail < 12 )) && avail=12
+
+    for ((i = 0; i < total; i++)); do
+        key="${keys[$i]}"
+        value="${values[$i]}"
+        display="$value"
+        if [[ "$display" == PING:* ]]; then
+            display="${display#PING:}"
+            if have_cmd ping && ping -c 1 -W 2 "$display" >/dev/null 2>&1; then
+                pass=$((pass + 1)); color="$GREEN"; tag="PASS"
+            else
+                color="$RED"; tag="FAIL"
+            fi
+            printf '  %s[%s]%s ' "$color" "$tag" "$NC"
+            if (( key_width > 0 )); then
+                printf '%-*s ' "$key_width" "$key"
+            else
+                printf '%s ' "$key"
+            fi
+            printf '%s\n' "$display"
+        else
+            local url="$display"
+            code="$(curl -sS -o /dev/null --connect-timeout 3 --max-time 6 -w '%{http_code}' "$url" 2>/dev/null || echo 000)"
+            if [[ "$code" =~ ^[23][0-9][0-9]$ ]]; then
+                pass=$((pass + 1)); color="$GREEN"; tag="PASS"
+            else
+                color="$RED"; tag="FAIL"
+            fi
+            display="$url"
+            display="${display#http://}"
+            display="${display#https://}"
+            if (( ${#display} > avail )); then
+                display="${display:0:$((avail - 3))}..."
+            fi
+            printf '  %s[%s]%s ' "$color" "$tag" "$NC"
+            if (( key_width > 0 )); then
+                printf '%-*s ' "$key_width" "$key"
+            else
+                printf '%s ' "$key"
+            fi
+            printf '%s (HTTP %s)\n' "$display" "$code"
+        fi
+    done
     TEST_PASS="$pass"
     TEST_TOTAL="$total"
 }

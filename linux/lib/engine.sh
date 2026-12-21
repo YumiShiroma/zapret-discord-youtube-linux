@@ -154,7 +154,7 @@ engine_start() {
         "${nfqws_args[@]}"
     )
 
-    log "Запуск стратегии: $normalized (интерфейс: $iface, файрвол: $FIREWALL_BACKEND_RESOLVED)"
+    log "Стратегия: ${normalized} (${iface}, ${FIREWALL_BACKEND_RESOLVED})"
     if [[ -n "${ZAPRET_ENGINE_LOG:-}" ]]; then
         if is_root; then
             "${full_args[@]}" >>"$ZAPRET_ENGINE_LOG" 2>&1 &
@@ -190,7 +190,8 @@ engine_start() {
     fi
 
     ok "zapret запущен: ${normalized}"
-    info "Перехват: TCP=${tcp_ports_local:-нет}, UDP=${udp_ports_local:-нет}"
+    info "Перехват TCP: ${tcp_ports_local:-нет}"
+    info "Перехват UDP: ${udp_ports_local:-нет}"
     return 0
 }
 
@@ -447,12 +448,18 @@ test_strategies() {
         test_backend="${firewall_backend:-auto}"
     fi
 
+    # Ширина терминала нужна до вывода результатов (строки не должны переноситься)
+    TEST_TERM_WIDTH="${COLUMNS:-80}"
+    if [[ -t 1 ]] && have_cmd tput; then
+        TEST_TERM_WIDTH="$(tput cols 2>/dev/null || echo "${COLUMNS:-80}")"
+    fi
+
     local best_name="" best_pass=-1 best_total=0
     local s pass total log_file
-    info "Параметры как у службы: interface=${test_iface}, firewall_backend=${test_backend}"
-    info "Стратегии, Lua, bin и lists читаются из репозитория и копируются в $RUNTIME_DIR:"
-    info "nfqws2 сбрасывает привилегии и не может читать домашний каталог с правами 700."
-    info "Копия создаётся заново перед каждой стратегией; путь меняется только на /tmp-префикс."
+    info "Параметры: interface=${test_iface}, firewall=${test_backend}"
+    info "Runtime: ${RUNTIME_DIR}"
+    info "Копия из репозитория обновляется перед каждым тестом."
+    info "nfqws2 сбрасывает привилегии и не читает домашний каталог (700)."
     for s in "${targets[@]}"; do
         echo
         info "========================================"
@@ -477,18 +484,13 @@ test_strategies() {
             continue
         fi
         sleep 1.5
-
-        local tmp_out
-        tmp_out="$(mktemp /tmp/zapret-test.XXXXXX)" || die "mktemp failed"
-        run_targets_check > "$tmp_out"
+        run_targets_check
         pass="$TEST_PASS"; total="$TEST_TOTAL"
-        cat "$tmp_out"
-        rm -f "$tmp_out"
 
         [[ -n "$log_file" ]] && rm -f "$log_file"
         unset ZAPRET_ENGINE_LOG
         stop_engine
-        info "Результат ${s}: ${pass}/${total}"
+        info "Результат: ${s} — ${pass}/${total}"
         if (( pass > best_pass )); then
             best_pass="$pass"; best_total="$total"; best_name="$s"
         fi
@@ -496,8 +498,8 @@ test_strategies() {
 
     echo
     if [[ -n "$best_name" ]]; then
-        ok "Лучшая стратегия: ${best_name} (${best_pass}/${best_total})"
-        info "Установить её: ./service.sh service install '${best_name}'"
+        ok "Лучшая: ${best_name} (${best_pass}/${best_total})"
+        info "Установить: ./service.sh service install '${best_name}'"
     else
         warn "Ни одна стратегия не была проверена"
     fi
