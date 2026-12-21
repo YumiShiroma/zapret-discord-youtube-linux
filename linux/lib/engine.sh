@@ -439,11 +439,20 @@ test_strategies() {
 
     as_root true || { err "Для тестов нужны права root"; return 1; }
 
+    # Тестируем с теми же interface/firewall_backend, что и служба (из conf.env)
+    local test_iface="any" test_backend="auto"
+    if [[ -f "$CONF_FILE" ]]; then
+        load_config "$CONF_FILE" || true
+        test_iface="${interface:-any}"
+        test_backend="${firewall_backend:-auto}"
+    fi
+
     local best_name="" best_pass=-1 best_total=0
-    local s output pass total line log_file
-    info "Рабочие файлы (nfqws2, lists, lua) копируются в $RUNTIME_DIR:"
+    local s pass total log_file
+    info "Параметры как у службы: interface=${test_iface}, firewall_backend=${test_backend}"
+    info "Стратегии, Lua, bin и lists читаются из репозитория и копируются в $RUNTIME_DIR:"
     info "nfqws2 сбрасывает привилегии и не может читать домашний каталог с правами 700."
-    info "Копия создаётся заново перед каждой стратегией, поэтому списки в ней всегда актуальны."
+    info "Копия создаётся заново перед каждой стратегией; путь меняется только на /tmp-префикс."
     for s in "${targets[@]}"; do
         echo
         info "========================================"
@@ -457,7 +466,7 @@ test_strategies() {
             ZAPRET_ENGINE_LOG="$log_file"
         fi
 
-        if ! engine_start "$s" "any" "auto"; then
+        if ! engine_start "$s" "$test_iface" "$test_backend"; then
             warn "Не удалось запустить ${s}"
             if [[ -n "$log_file" ]]; then
                 tail -n 20 "$log_file" || true
